@@ -16,6 +16,9 @@ public class CarrotCollector : MonoBehaviour
     [SerializeField] private AudioSource audioSource;
     [SerializeField] private AudioClip pickupSound;
 
+    [Header("Particle Effects")]
+    [SerializeField] private GameObject pickupParticlesPrefab;
+
     private int carrotCount = 0;
 
     void Start()
@@ -42,13 +45,14 @@ public class CarrotCollector : MonoBehaviour
     void OnTriggerEnter2D(Collider2D other)
     {
         Debug.Log("TRIGGER DETECTED!");
+
         if (!other.CompareTag("Carrot"))
             return;
 
         if (hud == null || carrotData == null)
             return;
 
-        // Play pickup sound with noticeable random pitch variation
+        // Play pickup sound with random pitch variation
         if (audioSource != null && pickupSound != null)
         {
             float randomPitch = Random.Range(0.65f, 1.35f);
@@ -59,6 +63,18 @@ public class CarrotCollector : MonoBehaviour
             Debug.Log("Carrot pickup pitch: " + randomPitch);
 
             audioSource.pitch = 1f;
+        }
+
+        // Spawn pickup particles
+        if (pickupParticlesPrefab != null)
+        {
+            GameObject particles = Instantiate(
+                pickupParticlesPrefab,
+                other.transform.position,
+                Quaternion.identity
+            );
+
+            Destroy(particles, 2f);
         }
 
         // Add points from ItemStats

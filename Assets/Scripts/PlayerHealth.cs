@@ -18,20 +18,47 @@ public class PlayerHealth : MonoBehaviour
     [SerializeField] private AudioClip hitSound;
     [SerializeField] private AudioClip deathSound;
 
+    [Header("Particle Effects")]
+    [SerializeField] private GameObject hitParticlesPrefab;
+    [SerializeField] private GameObject deathParticlesPrefab;
+
+    [Header("Camera Effects")]
+    [SerializeField] private CameraShake cameraShake;
+
     private int currentHealth;
     private bool isInvulnerable = false;
     private bool isDead = false;
+    private bool isHitStopping = false;
 
     private SpriteRenderer spriteRenderer;
-    private Color originalColor;
+    private Color originalSpriteColor;
 
     void Awake()
     {
-        spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+        Transform bunnyVisual = transform.Find("BunnyVisual");
+
+        if (bunnyVisual != null)
+        {
+            spriteRenderer = bunnyVisual.GetComponent<SpriteRenderer>();
+        }
+
+        if (spriteRenderer == null)
+        {
+            Debug.LogError("BunnyVisual SpriteRenderer is missing!", this);
+        }
+        else
+        {
+            originalSpriteColor = spriteRenderer.color;
+        }
 
         if (audioSource == null)
         {
             audioSource = GetComponent<AudioSource>();
+        }
+
+        if (cameraShake == null && Camera.main != null)
+        {
+            cameraShake = Camera.main.GetComponent<CameraShake>();
         }
 
         if (stats == null)
@@ -39,11 +66,6 @@ public class PlayerHealth : MonoBehaviour
             Debug.LogError("PlayerStats is missing!", this);
             enabled = false;
             return;
-        }
-
-        if (spriteRenderer != null)
-        {
-            originalColor = spriteRenderer.color;
         }
 
         currentHealth = stats.maxHealth;
@@ -59,7 +81,16 @@ public class PlayerHealth : MonoBehaviour
         if (isInvulnerable || isDead || !enabled)
             return;
 
-        // Play hit sound with random pitch
+        if (cameraShake != null)
+        {
+            cameraShake.Shake(0.15f, 0.12f);
+        }
+
+        if (!isHitStopping)
+        {
+            StartCoroutine(HitStop());
+        }
+
         if (hitAudioSource != null && hitSound != null)
         {
             hitAudioSource.pitch = Random.Range(0.65f, 1.35f);
@@ -67,10 +98,9 @@ public class PlayerHealth : MonoBehaviour
             hitAudioSource.PlayOneShot(hitSound);
         }
 
-        currentHealth = Mathf.Max(
-            0,
-            currentHealth - damage
-        );
+        SpawnParticles(hitParticlesPrefab);
+
+        currentHealth = Mathf.Max(0, currentHealth - damage);
 
         Debug.Log("Player HP: " + currentHealth);
 
@@ -86,6 +116,79 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
+    IEnumerator HitStop()
+    {
+        isHitStopping = true;
+
+        Time.timeScale = 0f;
+
+        yield return new WaitForSecondsRealtime(0.05f);
+
+        Time.timeScale = 1f;
+
+        isHitStopping = false;
+    }
+
+    IEnumerator DamageFlash()
+    {
+        isInvulnerable = true;
+
+        if (spriteRenderer != null)
+        {
+            spriteRenderer.color = Color.Lerp(
+                originalSpriteColor,
+                Color.red,
+                0.75f
+            );
+        }
+
+        // Keep the bunny red for one second.
+        yield return new WaitForSecondsRealtime(1f);
+
+        if (spriteRenderer != null)
+        {
+            spriteRenderer.color = originalSpriteColor;
+        }
+
+        // Finish the remaining invulnerability time.
+        yield return new WaitForSecondsRealtime(
+            Mathf.Max(0f, stats.invulnerabilityDuration - 1f)
+        );
+
+        isInvulnerable = false;
+    }
+
+    void SpawnParticles(GameObject prefab)
+    {
+        if (prefab == null)
+            return;
+
+        GameObject particles = Instantiate(
+            prefab,
+            transform.position,
+            Quaternion.identity
+        );
+
+        ParticleSystem[] particleSystems =
+            particles.GetComponentsInChildren<ParticleSystem>();
+
+        foreach (ParticleSystem ps in particleSystems)
+        {
+            var main = ps.main;
+            main.useUnscaledTime = true;
+        }
+
+        StartCoroutine(DestroyParticlesAfterDelay(particles));
+    }
+
+    IEnumerator DestroyParticlesAfterDelay(GameObject particles)
+    {
+        yield return new WaitForSecondsRealtime(2f);
+
+        if (particles != null)
+            Destroy(particles);
+    }
+
     void UpdateHearts()
     {
         if (heart1 != null)
@@ -98,52 +201,22 @@ public class PlayerHealth : MonoBehaviour
             heart3.SetActive(currentHealth >= 3);
     }
 
-    IEnumerator DamageFlash()
-    {
-        isInvulnerable = true;
-
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.color = Color.red;
-        }
-
-        float flashDuration = Mathf.Clamp(
-            stats.damageFlashDuration,
-            0f,
-            stats.invulnerabilityDuration
-        );
-
-        yield return new WaitForSeconds(flashDuration);
-
-        if (spriteRenderer != null)
-        {
-            spriteRenderer.color = originalColor;
-        }
-
-        yield return new WaitForSeconds(
-            Mathf.Max(
-                0f,
-                stats.invulnerabilityDuration - flashDuration
-            )
-        );
-
-        isInvulnerable = false;
-    }
-
     void Die()
     {
         isDead = true;
 
         Debug.Log("Player died!");
 
-        if (audioSource != null && deathSound != null)
-        {
-            audioSource.PlayOneShot(deathSound);
-        }
-
         if (spriteRenderer != null)
         {
             spriteRenderer.color = Color.gray;
+        }
+
+        SpawnParticles(deathParticlesPrefab);
+
+        if (audioSource != null && deathSound != null)
+        {
+            audioSource.PlayOneShot(deathSound);
         }
 
         PlayerMovement movement = GetComponent<PlayerMovement>();

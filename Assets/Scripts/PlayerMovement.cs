@@ -17,10 +17,14 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private AudioSource audioSource;
     [SerializeField] private AudioClip jumpSound;
 
+    [Header("Particle Effects")]
+    [SerializeField] private GameObject landingDustPrefab;
+
     private Rigidbody2D rb;
     private Collider2D playerCollider;
     private float moveInput;
     private bool jumpRequested;
+    private bool wasGrounded;
 
     void Awake()
     {
@@ -42,6 +46,13 @@ public class PlayerMovement : MonoBehaviour
             Debug.LogError("PlayerStats is missing!", this);
             enabled = false;
         }
+    }
+
+    void Start()
+    {
+        // Remember the initial ground state
+        wasGrounded =
+            playerCollider.IsTouchingLayers(groundLayer);
     }
 
     void Update()
@@ -100,6 +111,13 @@ public class PlayerMovement : MonoBehaviour
         bool isGrounded =
             playerCollider.IsTouchingLayers(groundLayer);
 
+        // Detect landing: player was in the air and touches ground
+        if (isGrounded && !wasGrounded &&
+            rb.linearVelocity.y <= 0f)
+        {
+            SpawnLandingDust();
+        }
+
         // Jump only when grounded
         if (jumpRequested && isGrounded)
         {
@@ -124,6 +142,28 @@ public class PlayerMovement : MonoBehaviour
             bunnyAnimator.SetBool("IsGrounded", isGrounded);
         }
 
+        wasGrounded = isGrounded;
         jumpRequested = false;
+    }
+
+    void SpawnLandingDust()
+    {
+        if (landingDustPrefab == null)
+            return;
+
+        // Position particles at the player's feet
+        Vector3 spawnPosition = new Vector3(
+            transform.position.x,
+            playerCollider.bounds.min.y,
+            transform.position.z
+        );
+
+        GameObject particles = Instantiate(
+            landingDustPrefab,
+            spawnPosition,
+            Quaternion.identity
+        );
+
+        Destroy(particles, 2f);
     }
 }

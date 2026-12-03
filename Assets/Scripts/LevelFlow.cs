@@ -24,6 +24,12 @@ public class LevelFlow : MonoBehaviour
     [SerializeField] private AudioClip winSound;
     [SerializeField] private AudioClip loseSound;
 
+    [Header("Particle Effects")]
+    [SerializeField] private GameObject winParticlesPrefab;
+
+    [Header("Level Complete Delay")]
+    [SerializeField] private float levelCompleteDelay = 1.2f;
+
     private LevelData currentLevel;
 
     private List<GameObject> spawnedEnemies =
@@ -32,6 +38,7 @@ public class LevelFlow : MonoBehaviour
     private float timeRemaining;
     private int carrotsCollected;
     private bool levelFinished;
+    private bool levelFinishing;
 
     void Start()
     {
@@ -56,7 +63,9 @@ public class LevelFlow : MonoBehaviour
 
     void Update()
     {
-        if (currentLevel == null || levelFinished)
+        if (currentLevel == null ||
+            levelFinished ||
+            levelFinishing)
             return;
 
         timeRemaining -= Time.deltaTime;
@@ -101,6 +110,8 @@ public class LevelFlow : MonoBehaviour
         timeRemaining = currentLevel.timeLimit;
         carrotsCollected = 0;
         levelFinished = false;
+        levelFinishing = false;
+
         Time.timeScale = 1f;
 
         if (resultText != null)
@@ -146,7 +157,9 @@ public class LevelFlow : MonoBehaviour
 
     public void RegisterCarrotCollected()
     {
-        if (levelFinished || currentLevel == null)
+        if (levelFinished ||
+            levelFinishing ||
+            currentLevel == null)
             return;
 
         carrotsCollected++;
@@ -159,8 +172,20 @@ public class LevelFlow : MonoBehaviour
         if (currentLevel.goal == LevelGoal.CollectCarrots &&
             carrotsCollected >= currentLevel.requiredCarrots)
         {
-            FinishLevel(true);
+            StartCoroutine(CompleteLevelAfterDelay());
         }
+    }
+
+    IEnumerator CompleteLevelAfterDelay()
+    {
+        levelFinishing = true;
+
+        // Give the final pickup particles time to play
+        yield return new WaitForSecondsRealtime(levelCompleteDelay);
+
+        levelFinishing = false;
+
+        FinishLevel(true);
     }
 
     void UpdateTimerUI()
@@ -192,6 +217,9 @@ public class LevelFlow : MonoBehaviour
         {
             Debug.Log("LEVEL COMPLETE!");
 
+            // Spawn golden win particles
+            SpawnWinParticles();
+
             if (resultText != null)
                 resultText.text = "LEVEL COMPLETE!";
 
@@ -220,6 +248,30 @@ public class LevelFlow : MonoBehaviour
         }
 
         Time.timeScale = 0f;
+    }
+
+    void SpawnWinParticles()
+    {
+        if (winParticlesPrefab == null || player == null)
+            return;
+
+        GameObject particles = Instantiate(
+            winParticlesPrefab,
+            player.position,
+            Quaternion.identity
+        );
+
+        // Allow particles to play even when the game is paused
+        ParticleSystem[] particleSystems =
+            particles.GetComponentsInChildren<ParticleSystem>();
+
+        foreach (ParticleSystem ps in particleSystems)
+        {
+            var main = ps.main;
+            main.useUnscaledTime = true;
+        }
+
+        Destroy(particles, 3f);
     }
 
     IEnumerator PlayLoseSoundAfterDelay(float delay)
